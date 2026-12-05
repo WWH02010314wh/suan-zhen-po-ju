@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#06111f" />
+  <title>算阵破局 · 数字循环解谜</title>
+  <style>
+    :root {
+      --bg: #06111f;
+      --panel: rgba(4, 17, 32, .82);
+      --panel-2: rgba(7, 26, 48, .72);
+      --line: rgba(70, 189, 255, .34);
+      --line-strong: #38c9ff;
+      --cyan: #50ddff;
+      --orange: #ffb34a;
+      --green: #74f5c0;
+      --red: #ff7c86;
+      --muted: #8aa2ba;
+      --text: #eef7ff;
+      --shadow: 0 0 34px rgba(39, 192, 255, .16);
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        linear-gradient(180deg, rgba(3, 13, 25, .84), rgba(3, 11, 21, .96)),
+        url("../assets/stage.png") center / cover fixed;
+      overflow-x: hidden;
+    }
+    body.start-mode, body.penalty-mode { overflow: hidden; }
+    body.start-mode .game { visibility: hidden; }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 70% 30%, rgba(24, 178, 255, .18), transparent 32%),
+                  radial-gradient(circle at 27% 80%, rgba(255, 154, 47, .1), transparent 24%);
+      mix-blend-mode: screen;
+    }
+
+    button { font: inherit; }
+
+    .game {
+      width: min(1400px, 100%);
+      margin: 0 auto;
+      padding: 28px clamp(16px, 3vw, 44px) 42px;
+      position: relative;
+    }
+
+    .masthead {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .brand-lockup { display: flex; align-items: center; gap: 16px; }
+    .brand-mark {
+      width: 54px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      background: rgba(8, 47, 77, .62);
+      clip-path: polygon(15% 0, 85% 0, 100% 24%, 100% 76%, 85% 100%, 15% 100%, 0 76%, 0 24%);
+      box-shadow: 0 0 20px rgba(72, 214, 255, .35) inset, 0 0 18px rgba(72, 214, 255, .22);
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(26px, 4vw, 46px); letter-spacing: .08em; font-weight: 800; }
+    .subtitle { margin-top: 6px; color: var(--muted); font-size: 14px; letter-spacing: .1em; }
+
+    .status-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: end;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .readout {
+      min-width: 96px;
+      padding: 9px 13px;
+      border: 1px solid var(--line);
+      background: rgba(2, 15, 30, .76);
+      color: var(--text);
+      letter-spacing: .04em;
+      text-align: center;
+    }
+    .readout strong { color: var(--cyan); font-variant-numeric: tabular-nums; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .stage-panel {
+      border: 1px solid var(--line);
+      background: linear-gradient(145deg, rgba(5, 24, 44, .88), rgba(2, 12, 25, .78));
+      box-shadow: var(--shadow), inset 0 0 22px rgba(43, 167, 255, .05);
+      backdrop-filter: blur(8px);
+    }
+
+    .stage-panel { padding: clamp(14px, 2vw, 24px); }
+
+    .panel-head {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .panel-kicker { color: var(--orange); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+    .panel-title { margin-top: 4px; font-size: 20px; letter-spacing: .05em; }
+    .panel-note { color: var(--muted); font-size: 13px; line-height: 1.55; }
+
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: end; }
+    .control, .level-button {
+      border: 1px solid var(--line);
+      color: var(--text);
+      background: rgba(8, 39, 68, .7);
+      padding: 9px 12px;
+      cursor: pointer;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease, color .18s ease;
+    }
+    .control:hover, .level-button:hover { transform: translateY(-1px); border-color: var(--cyan); background: rgba(10, 66, 96, .82); }
+    .control.primary { border-color: var(--orange); color: #fff2d9; background: rgba(128, 69, 13, .54); }
+    .control:focus-visible, .level-button:focus-visible, .cell:focus-visible, .move-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+    .level-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+    .level-button { padding: 7px 10px; font-size: 13px; color: var(--muted); }
+    .level-button.active { color: #071421; background: var(--cyan); border-color: var(--cyan); }
+    .tier-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tier-label { color: var(--muted); font-size: 13px; margin-right: 3px; }
+    .tier-picker #tierButtons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tier-button { min-width: 56px; padding: 6px 8px; border: 1px solid rgba(255, 179, 74, .35); color: var(--muted); background: rgba(80, 45, 16, .38); cursor: pointer; }
+    .tier-button:hover { border-color: var(--orange); color: var(--text); }
+    .tier-button.active { border-color: var(--orange); color: #fff0d1; background: rgba(128, 69, 13, .7); }
+    .question-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .question-label { color: var(--muted); font-size: 13px; margin-right: 3px; }
+    .question-picker #questionButtons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .question-button { min-width: 30px; padding: 6px 8px; border: 1px solid rgba(80, 221, 255, .28); color: var(--muted); background: rgba(8, 39, 68, .62); cursor: pointer; }
+    .question-button:hover { border-color: var(--cyan); color: var(--text); }
+    .question-button.active { border-color: var(--orange); color: #fff0d1; background: rgba(128, 69, 13, .58); }
+
+    .board-wrap { position: relative; }
+    .column-controls {
+      display: grid;
+      grid-template-columns: 54px repeat(7, minmax(38px, 1fr));
+      gap: 28px;
+      margin: 0 0 7px;
+    }
+    .column-controls .spacer { min-width: 54px; }
+    .column-controls-inner { display: grid; grid-template-columns: repeat(7, minmax(38px, 1fr)); gap: var(--symbol-slot); }
+    .column-control { display: flex; justify-content: center; }
+
+    .move-button {
+      width: 27px;
+      height: 27px;
+      padding: 0;
+      border: 1px solid rgba(80, 221, 255, .38);
+      color: var(--cyan);
+      background: rgba(5, 35, 58, .8);
+      cursor: pointer;
+    }
+    .move-button:hover { border-color: var(--cyan); background: rgba(15, 95, 132, .82); }
+
+    .board-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; gap: 14px; align-items: center; }
+    .row-control { display: flex; flex-direction: column; gap: 5px; align-items: center; }
+    .row-control.line-good .move-button, .column-control.line-good .move-button { border-color: var(--green); color: var(--green); box-shadow: 0 0 12px rgba(116, 245, 192, .22); }
+    .edge-spacer { width: 40px; }
+    .matrix { min-width: 0; }
+    .cell-row { display: grid; grid-template-columns: repeat(7, minmax(38px, 1fr)); gap: var(--symbol-slot); }
+    .cell-wrap { position: relative; min-width: 0; }
+    .cell {
+      width: 100%;
+      aspect-ratio: 1;
+      min-height: 44px;
+      border: 1px solid rgba(93, 210, 255, .42);
+      color: var(--text);
+      background: linear-gradient(145deg, rgba(13, 53, 83, .9), rgba(4, 20, 37, .86));
+      box-shadow: inset 0 0 17px rgba(63, 203, 255, .08);
+      font-size: clamp(19px, 3vw, 30px);
+      font-weight: 700;
+      cursor: default;
+      transition: background .18s ease, box-shadow .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .cell:hover { border-color: var(--cyan); }
+    .cell.line-good { border-color: rgba(116, 245, 192, .74); background: linear-gradient(145deg, rgba(18, 91, 75, .9), rgba(5, 39, 41, .88)); box-shadow: inset 0 0 20px rgba(116, 245, 192, .18), 0 0 15px rgba(116, 245, 192, .12); }
+    .cell-row.line-good .h-symbol, .h-symbol.line-good, .v-symbol.line-good { color: var(--green); }
+    .cell-row.move-left .cell-wrap { animation: move-left .34s ease both; }
+    .cell-row.move-right .cell-wrap { animation: move-right .34s ease both; }
+    .cell.move-up { animation: move-up .34s ease both; }
+    .cell.move-down { animation: move-down .34s ease both; }
+    @keyframes move-left { from { transform: translateX(28px); opacity: .35; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes move-right { from { transform: translateX(-28px); opacity: .35; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes move-up { from { transform: translateY(28px); opacity: .35; } to { transform: translateY(0); opacity: 1; } }
+    @keyframes move-down { from { transform: translateY(-28px); opacity: .35; } to { transform: translateY(0); opacity: 1; } }
+    .h-symbol {
+      position: absolute;
+      z-index: 3;
+      left: 100%;
+      right: auto;
+      width: var(--symbol-slot);
+      min-width: var(--symbol-slot);
+      top: 50%;
+      transform: translateY(-50%);
+      padding: 1px 0;
+      color: var(--orange);
+      background: #07192d;
+      text-align: center;
+      font-weight: 800;
+      font-size: var(--symbol-size);
+      line-height: 1.2;
+      pointer-events: none;
+    }
+    .vertical-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(38px, 1fr));
+      gap: var(--symbol-slot);
+      height: var(--symbol-slot);
+      align-items: center;
+      pointer-events: none;
+    }
+    .v-symbol { color: var(--orange); text-align: center; font-weight: 800; font-size: var(--symbol-size); }
+    .v-symbol.inequality { display: inline-block; transform: rotate(90deg); }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 13px; color: var(--muted); font-size: 12px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .legend i.orange { background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+    .legend i.green { background: var(--green); box-shadow: 0 0 10px var(--green); }
+
+    .help-strip { margin-top: 22px; padding-top: 17px; border-top: 1px solid rgba(92, 192, 255, .18); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+    .help-strip h2 { font-size: 14px; color: var(--orange); letter-spacing: .08em; }
+    .help-strip p { color: var(--muted); line-height: 1.7; font-size: 13px; }
+    .help-strip p + p { margin-top: 6px; }
+    .help-strip kbd { padding: 2px 5px; border: 1px solid rgba(142, 201, 232, .38); border-radius: 3px; color: var(--text); background: rgba(9, 34, 59, .72); }
+
+    .start-overlay, .penalty-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      background: rgba(1, 8, 16, .97);
+    }
+    .start-card { display: grid; justify-items: center; gap: 22px; text-align: center; }
+    .start-card h2 { font-size: clamp(42px, 8vw, 84px); letter-spacing: .18em; text-indent: .18em; }
+    .start-card .control { min-width: 150px; padding: 13px 24px; border-color: var(--cyan); color: var(--cyan); font-size: 18px; }
+    .penalty-overlay { background: rgba(38, 11, 18, .9); }
+    .penalty-card { display: grid; justify-items: center; gap: 12px; text-align: center; }
+    .penalty-card h2 { color: var(--red); font-size: 34px; letter-spacing: .14em; }
+    .penalty-card p { color: #ffd3d7; font-size: 16px; }
+    .penalty-countdown { color: #fff; font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      z-index: 10;
+      transform: translate(-50%, 20px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 12px 17px;
+      border: 1px solid var(--cyan);
+      color: var(--text);
+      background: rgba(2, 19, 35, .95);
+      box-shadow: 0 0 24px rgba(69, 219, 255, .3);
+      transition: opacity .22s ease, transform .22s ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .win-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      background: rgba(1, 9, 17, .7);
+      backdrop-filter: blur(6px);
+    }
+    .win-card { width: min(420px, 100%); padding: 28px; text-align: center; border: 1px solid var(--green); background: linear-gradient(145deg, rgba(7, 46, 47, .95), rgba(4, 22, 36, .96)); box-shadow: 0 0 40px rgba(116, 245, 192, .23); }
+    .win-card h2 { font-size: 30px; letter-spacing: .1em; }
+    .win-card p { margin-top: 10px; color: #b9ded3; line-height: 1.7; }
+    .win-card .control { margin-top: 20px; border-color: var(--green); color: var(--green); }
+    .hidden { display: none; }
+
+    #boardWrap[data-size="5"] { --symbol-size: 21px; --symbol-slot: 32px; }
+    #boardWrap[data-size="6"] { --symbol-size: 18px; --symbol-slot: 28px; }
+    #boardWrap[data-size="7"] { --symbol-size: 15px; --symbol-slot: 24px; }
+
+    @media (max-width: 600px) {
+      .game { padding: 18px 10px 30px; }
+      .masthead { align-items: start; flex-direction: column; }
+      .status-line { justify-content: start; }
+      .stage-panel { padding: 14px; }
+      #boardWrap[data-size="5"] { --symbol-size: 15px; --symbol-slot: 22px; }
+      #boardWrap[data-size="6"] { --symbol-size: 13px; --symbol-slot: 19px; }
+      #boardWrap[data-size="7"] { --symbol-size: 12px; --symbol-slot: 18px; }
+      .column-controls-inner { grid-template-columns: repeat(7, minmax(27px, 1fr)); }
+      .board-row { grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 8px; }
+      .edge-spacer { width: 30px; }
+      .cell-row { grid-template-columns: repeat(7, minmax(27px, 1fr)); }
+      .vertical-strip { grid-template-columns: repeat(7, minmax(27px, 1fr)); }
+      .move-button { width: 23px; height: 23px; font-size: 12px; }
+      .cell { min-height: 30px; font-size: 18px; }
+      .h-symbol { width: var(--symbol-slot); min-width: var(--symbol-slot); }
+      .panel-head { flex-direction: column; }
+      .toolbar { justify-content: start; }
+      .help-strip { grid-template-columns: 1fr; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <header class="masthead">
+      <div class="brand-lockup">
+        <div class="brand-mark">Σ</div>
+        <div>
+          <h1>算阵破局</h1>
+          <p class="subtitle">数字循环解谜 · 让每一道关系成立</p>
+        </div>
+      </div>
+      <div class="status-line" aria-live="polite">
+        <div class="readout">用时 <strong id="timer">00:00</strong></div>
+        <div class="readout">移动 <strong id="moves">0</strong></div>
+      </div>
+    </header>
+
+    <section class="layout">
+      <section class="stage-panel" aria-label="数字盘面">
+        <div class="panel-head">
+          <div>
+            <div class="panel-kicker">CURRENT GRID</div>
+            <h2 class="panel-title" id="levelTitle">5×5</h2>
+            <p class="panel-note">数字沿行或列循环移动，橙色符号固定在盘面上。</p>
+          </div>
+          <div class="toolbar">
+            <button class="control" id="hintButton">给我提示</button>
+            <button class="control" id="shuffleButton">重置本题</button>
+            <button class="control primary" id="submitButton">提交答案</button>
+          </div>
+        </div>
+
+        <div class="level-picker" style="display:none" role="group" aria-label="选择盘面">
+          <button class="level-button active" data-size="5">5×5 · 低</button>
+          <button class="level-button" data-size="6">6×6 · 中</button>
+          <button class="level-button" data-size="7">7×7 · 高</button>
+        </div>
+        <div hidden style="display:none" class="tier-picker" role="group" aria-label="选择盘面梯队">
+          <span class="tier-label">等号梯队</span>
+          <div id="tierButtons"></div>
+        </div>
+        <div hidden style="display:none" class="tier-picker" role="group" aria-label="选择题目">
+          <span class="question-label">题目</span>
+          <div id="questionButtons"></div>
+        </div>
+
+        <div class="board-wrap" id="boardWrap"></div>
+        <div class="legend" aria-label="图例">
+          <span><i></i>数字格</span>
+          <span><i class="orange"></i>固定符号</span>
+        </div>
+
+        <div class="help-strip">
+          <h2>操作</h2>
+          <div>
+            <p>点击每行左右箭头，或每列上下箭头。没有符号隔开的数字会连读成两位数或三位数，完成后提交盘面。</p>
+            <p>键盘可用 <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> 移动焦点，按钮确认每次循环。</p>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+  <div class="win-overlay hidden" id="winOverlay" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <div class="win-card">
+      <h2 id="winTitle">阵式成立</h2>
+      <p id="winMessage"></p>
+      <button class="control" id="nextButton">重玩本题</button>
+    </div>
+  </div>
+  <div class="penalty-overlay hidden" id="penaltyOverlay" role="dialog" aria-modal="true" aria-labelledby="penaltyTitle">
+    <div class="penalty-card">
+      <h2 id="penaltyTitle">罚时</h2>
+      <div class="penalty-countdown" id="penaltyCountdown">10</div>
+      <p>盘面暂时锁定</p>
+    </div>
+  </div>
+  <div class="start-overlay" id="startOverlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+    <div class="start-card">
+      <div class="brand-mark">Σ</div>
+      <h2 id="startTitle">算阵破局</h2>
+      <button class="control" id="startButton">开始</button>
+    </div>
+  </div>
+
+  <script>
+    const LEVELS = {
+      5: { label: "5×5", shuffle: 24, tierShuffle: 6, equalRows: [0, 1, 2, 3, 4], compareRows: [], cols: [2], divisionCols: [2], targetSymbols: 8 },
+      6: { label: "6×6", shuffle: 72, tierShuffle: 10, equalRows: [0, 1, 2, 3, 4, 5], compareRows: [], cols: [1, 3], divisionCols: [1], targetSymbols: 18 },
+      7: { label: "7×7", shuffle: 144, tierShuffle: 16, equalRows: [0, 1, 2, 3, 4, 5, 6], compareRows: [], cols: [1, 3, 5], divisionCols: [1, 3], targetSymbols: 24 }
+    };
+    const EQUALITY_PATTERNS = {
+      5: [
+        { values: [1, 2, 3, 1, 5], symbols: ["", "+", "=", ""] },
+        { values: [2, 4, 3, 8, 0], symbols: ["", "÷", "=", "+"] },
+        { values: [3, 6, 6, 6, 0], symbols: ["", "÷", "=", "+"] },
+        { values: [2, 3, 6, 0, 0], symbols: ["×", "=", "+", ""] },
+        { values: [1, 2, 8, 2, 0], symbols: ["", "+", "=", ""] }
+      ],
+      6: [
+        { values: [1, 2, 3, 1, 2, 3], symbols: ["", "+", "=", "", "+"] },
+        { values: [2, 4, 3, 8, 0, 0], symbols: ["", "÷", "=", "+", ""] },
+        { values: [3, 2, 6, 0, 0, 0], symbols: ["×", "=", "+", "+", ""] },
+        { values: [2, 3, 6, 0, 0, 0], symbols: ["×", "=", "+", "", ""] },
+        { values: [1, 2, 8, 2, 0, 0], symbols: ["", "+", "=", "", "+"] }
+      ],
+      7: [
+        { values: [1, 2, 3, 1, 2, 3, 0], symbols: ["", "+", "=", "", "+", "+"] },
+        { values: [2, 4, 3, 8, 0, 0, 0], symbols: ["", "÷", "=", "+", "", ""] },
+        { values: [3, 2, 6, 0, 0, 0, 0], symbols: ["×", "=", "+", "+", "+", ""] },
+        { values: [1, 3, 5, 1, 8, 0, 0], symbols: ["", "+", "=", "", "+", ""] },
+        { values: [1, 2, 8, 2, 0, 0, 0], symbols: ["", "+", "=", "", "+", ""] }
+      ]
+    };
+    const ARITHMETIC = ["", "+", "-", "×", "÷"];
+    const RELATIONS = ["<", ">", "="];
+    const state = {
+      size: 7,
+      tier: 1,
+      question: 1,
+      level: null,
+      grid: [],
+      startedAt: 0,
+      elapsedBeforeStart: 0,
+      timerId: null,
+      penaltyTimerId: null,
+      moves: 0,
+      completed: false,
+      started: false,
+      locked: false,
+      focused: { axis: "row", index: 0 }
+    };
+
+    const $ = (selector) => document.querySelector(selector);
+    const boardWrap = $("#boardWrap");
+    const toastEl = $("#toast");
+    const winOverlay = $("#winOverlay");
+    const startOverlay = $("#startOverlay");
+    const penaltyOverlay = $("#penaltyOverlay");
+    const penaltyCountdown = $("#penaltyCountdown");
+    const questionButtons = $("#questionButtons");
+    const tierButtons = $("#tierButtons");
+
+    function cloneGrid(grid) { return grid.map((row) => row.slice()); }
+    function createSeededRandom(seed) {
+      let value = seed >>> 0;
+      return () => {
+        value = (value * 1664525 + 1013904223) >>> 0;
+        return value / 4294967296;
+      };
+    }
+    function randomDigit(random) { return 1 + Math.floor(random() * 9); }
+    function randomGrid(size, random) { return Array.from({ length: size }, () => Array.from({ length: size }, () => randomDigit(random))); }
+    function range(size) { return Array.from({ length: size }, (_, index) => index); }
+
+    function readInitialSelection() {
+      const params = new URLSearchParams(window.location.search);
+      const requestedSize = Number(params.get("d"));
+      const requestedTier = Number(params.get("t"));
+      const requestedQuestion = Number(params.get("q"));
+      
+      if (Number.isInteger(requestedTier) && requestedTier >= 1 && requestedTier <= 5) state.tier = requestedTier;
+      if (Number.isInteger(requestedQuestion) && requestedQuestion >= 1 && requestedQuestion <= 10) state.question = requestedQuestion;
+    }
+
+    function updateShareUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        params.set("d", String(state.size));
+        window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+      } catch (error) {
+        // Local file URLs may block history updates, while gameplay still works.
+      }
+    }
+
+    function syncSelectionButtons() {
+      document.querySelectorAll(".level-button").forEach((button) => button.classList.toggle("active", Number(button.dataset.size) === state.size));
+      tierButtons.querySelectorAll(".tier-button").forEach((button) => button.classList.toggle("active", Number(button.dataset.tier) === state.tier));
+      questionButtons.querySelectorAll(".question-button").forEach((button) => button.classList.toggle("active", Number(button.dataset.question) === state.question));
+    }
+
+    function renderTierButtons() {
+      tierButtons.innerHTML = range(5).map((index) => `<button class="tier-button" data-tier="${index + 1}">梯队${index + 1} · ${index + 1}等号</button>`).join("");
+      tierButtons.querySelectorAll(".tier-button").forEach((button) => button.addEventListener("click", () => {
+        state.tier = Number(button.dataset.tier);
+        syncSelectionButtons();
+        updateShareUrl();
+        scrambleCurrent();
+        restartTimer();
+      }));
+      syncSelectionButtons();
+    }
+
+    function renderQuestionButtons() {
+      questionButtons.innerHTML = range(10).map((index) => `<button class="question-button" data-question="${index + 1}">${index + 1}</button>`).join("");
+      questionButtons.querySelectorAll(".question-button").forEach((button) => button.addEventListener("click", () => {
+        state.question = Number(button.dataset.question);
+        syncSelectionButtons();
+        updateShareUrl();
+        scrambleCurrent();
+        restartTimer();
+      }));
+      syncSelectionButtons();
+    }
+
+    function rotateRow(grid, row, amount) {
+      const size = grid.length;
+      const shift = ((amount % size) + size) % size;
+      grid[row] = grid[row].slice(-shift).concat(grid[row].slice(0, size - shift));
+    }
+
+    function rotateColumn(grid, col, amount) {
+      const size = grid.length;
+      const shift = ((amount % size) + size) % size;
+      const values = grid.map((row) => row[col]);
+      const rotated = values.slice(-shift).concat(values.slice(0, size - shift));
+      grid.forEach((row, index) => { row[col] = rotated[index]; });
+    }
+
+    function makeKnownEquality(size) {
+      if (size === 5) return [1, 2, 3, 1, 5];
+      if (size === 6) return [1, 2, 3, 1, 2, 3];
+      return [1, 2, 3, 1, 2, 3, 0];
+    }
+
+    function makeKnownEqualitySymbols(size) {
+      if (size === 5) return ["", "+", "=", ""];
+      if (size === 6) return ["", "+", "=", "", "+"];
+      return ["", "+", "=", "", "+", "+"];
+    }
+
+    function buildTokens(values, symbols, start, end) {
+      const tokens = [];
+      let number = String(values[start]);
+      for (let index = start; index < end; index += 1) {
+        const symbol = symbols[index];
+        const next = String(values[index + 1]);
+        if (symbol === "") {
+          number += next;
+        } else {
+          tokens.push(Number(number));
+          tokens.push(symbol);
+          number = next;
+        }
+      }
+      tokens.push(Number(number));
+      return tokens;
+    }
+
+    function evaluateTokens(tokens) {
+      const compact = tokens.slice();
+      for (let index = 1; index < compact.length - 1;) {
+        const symbol = compact[index];
+        if (symbol === "×" || symbol === "÷") {
+          const left = compact[index - 1];
+          const right = compact[index + 1];
+          if (symbol === "÷" && right === 0) return null;
+          const result = symbol === "×" ? left * right : left / right;
+          compact.splice(index - 1, 3, result);
+        } else {
+          index += 2;
+        }
+      }
+      let result = compact[0];
+      for (let index = 1; index < compact.length; index += 2) {
+        result = compact[index] === "+" ? result + compact[index + 1] : result - compact[index + 1];
+      }
+      return Number.isFinite(result) ? result : null;
+    }
+
+    function splitLine(values, symbols) {
+      const relationIndex = symbols.findIndex((symbol) => RELATIONS.includes(symbol));
+      if (relationIndex < 0) return null;
+      return {
+        relation: symbols[relationIndex],
+        left: evaluateTokens(buildTokens(values, symbols, 0, relationIndex)),
+        right: evaluateTokens(buildTokens(values, symbols, relationIndex + 1, values.length - 1)),
+        relationIndex
+      };
+    }
+
+    function isValidComparison(left, relation, right) {
+      if (left === null || right === null) return false;
+      if (relation === "<") return left < right;
+      if (relation === ">") return left > right;
+      return left === right;
+    }
+
+    function formatLine(values, symbols) {
+      let output = String(values[0]);
+      for (let index = 0; index < symbols.length; index += 1) {
+        output += symbols[index] ? ` ${symbols[index]} ` : String(values[index + 1]);
+        if (symbols[index]) output += String(values[index + 1]);
+      }
+      return output;
+    }
+
+    function enumerateSymbols(size, relationIndex, callback) {
+      const symbols = Array(size - 1).fill("");
+      const positions = range(size - 1).filter((index) => index !== relationIndex);
+      function visit(position) {
+        if (position === positions.length) {
+          callback(symbols.slice());
+          return;
+        }
+        const index = positions[position];
+        ARITHMETIC.forEach((symbol) => {
+          symbols[index] = symbol;
+          visit(position + 1);
+        });
+      }
+      visit(0);
+    }
+
+    function findBestSymbols(values, type, desiredCount, requireDivision = false) {
+      const size = values.length;
+      let best = null;
+      let bestScore = Number.POSITIVE_INFINITY;
+      const relationOrder = type === "equal" ? ["="] : [">", "<"];
+      relationOrder.forEach((relation) => {
+        for (let relationIndex = 1; relationIndex < size - 1; relationIndex += 1) {
+          enumerateSymbols(size, relationIndex, (candidate) => {
+            candidate[relationIndex] = relation;
+            const result = splitLine(values, candidate);
+            if (!result || !isValidComparison(result.left, relation, result.right)) return;
+            const arithmeticCount = candidate.filter((symbol) => ARITHMETIC.includes(symbol) && symbol !== "").length;
+            const nonEmptyCount = candidate.filter(Boolean).length;
+            if (type !== "equal" && arithmeticCount < 1) return;
+            if (requireDivision && !candidate.includes("÷")) return;
+            const concatCount = candidate.filter((symbol) => symbol === "").length;
+            const score = Math.abs(nonEmptyCount - desiredCount) * 30 + Math.abs(concatCount - Math.max(1, size - desiredCount - 1)) * 2 - arithmeticCount;
+            if (score < bestScore) {
+              best = candidate;
+              bestScore = score;
+            }
+          });
+          if (best && type === "equal") return;
+        }
+        if (best && type === "equal") return;
+      });
+      return best;
+    }
+
+    function valuesForLine(grid, axis, lineIndex) {
+      return axis === "row" ? grid[lineIndex].slice() : grid.map((row) => row[lineIndex]);
+    }
+
+    function isDefinitionValid(grid, definition) {
+      const values = valuesForLine(grid, definition.axis, definition.index);
+      const result = splitLine(values, definition.symbols);
+      return Boolean(result && isValidComparison(result.left, result.relation, result.right));
+    }
+
+    function hasStartingEquality(grid, definitions) {
+      return definitions.some((definition) => definition.symbols.includes("=") && isDefinitionValid(grid, definition));
+    }
+
+    const boards = {"7":{"digits":["0195325","1386438","1475810","2665331","0753345","7427472","8807640"],"rows":{"2":["=","","+","-","","-"],"3":["=","","+","÷","-","×"],"6":["=","+","-","-","+","+"]},"cols":{"2":["=","-","×","÷","+","+"]}}};
+    function buildPuzzle(size) {
+      const board = boards[size];
+      const definitions = Object.entries({row: board.rows, col: board.cols}).flatMap(([axis, lines]) =>
+        Object.entries(lines).map(([index, symbols]) => ({axis, index: Number(index), symbols}))
+      );
+      return {grid: board.digits.map(row => Array.from(row, Number)), definitions};
+    }
+
+    function definitionMap() {
+      const rows = new Map();
+      const cols = new Map();
+      state.level.definitions.forEach((definition) => {
+        (definition.axis === "row" ? rows : cols).set(definition.index, definition);
+      });
+      return { rows, cols };
+    }
+
+    function evaluateDefinition(definition) {
+      const values = valuesForLine(state.grid, definition.axis, definition.index);
+      const result = splitLine(values, definition.symbols);
+      return { ...result, values, expression: formatLine(values, definition.symbols), valid: isValidComparison(result.left, result.relation, result.right) };
+    }
+
+    function renderBoard() {
+      const size = state.size;
+      boardWrap.dataset.size = String(size);
+      const maps = definitionMap();
+      const columnValidity = new Map();
+      maps.cols.forEach((definition, column) => { columnValidity.set(column, evaluateDefinition(definition).valid); });
+      const rowValidity = new Map();
+      maps.rows.forEach((definition, row) => { rowValidity.set(row, evaluateDefinition(definition).valid); });
+      const topColumnButtons = range(size).map((column) => `
+        <div class="column-control ${columnValidity.get(column) ? "line-good" : ""}">
+          <button class="move-button" data-axis="col" data-index="${column}" data-dir="-1" aria-label="第${column + 1}列向上移动">↑</button>
+        </div>`).join("");
+      const bottomColumnButtons = range(size).map((column) => `
+        <div class="column-control ${columnValidity.get(column) ? "line-good" : ""}">
+          <button class="move-button" data-axis="col" data-index="${column}" data-dir="1" aria-label="第${column + 1}列向下移动">↓</button>
+        </div>`).join("");
+      let rowsHtml = "";
+      range(size).forEach((row) => {
+        const definition = maps.rows.get(row);
+        const rowGood = rowValidity.get(row) === true;
+        const cells = range(size).map((column) => {
+          const symbol = definition?.symbols[column] || "";
+          const columnGood = columnValidity.get(column) === true;
+          return `<div class="cell-wrap">
+            <button class="cell ${rowGood || columnGood ? "line-good" : ""}" data-r="${row}" data-c="${column}" aria-label="第${row + 1}行第${column + 1}列，数字${state.grid[row][column]}">${state.grid[row][column]}</button>
+            ${column < size - 1 && symbol ? `<span class="h-symbol ${rowGood ? "line-good" : ""}">${symbol}</span>` : ""}
+          </div>`;
+        }).join("");
+        rowsHtml += `<div class="board-row">
+          <div class="row-control ${rowGood ? "line-good" : ""}">
+            <button class="move-button" data-axis="row" data-index="${row}" data-dir="-1" aria-label="第${row + 1}行向左移动">←</button>
+          </div>
+          <div class="matrix">
+            <div class="cell-row ${rowGood ? "line-good" : ""}" data-row="${row}">${cells}</div>
+            ${row < size - 1 ? `<div class="vertical-strip">${range(size).map((column) => {
+              const colDefinition = maps.cols.get(column);
+              const symbol = colDefinition?.symbols[row] || "";
+              const columnGood = columnValidity.get(column) === true;
+              const inequalityClass = symbol === "<" || symbol === ">" ? " inequality" : "";
+              return `<span class="v-symbol${inequalityClass} ${columnGood ? "line-good" : ""}" style="grid-column:${column + 1}">${symbol}</span>`;
+            }).join("")}</div>` : ""}
+          </div>
+          <div class="row-control ${rowGood ? "line-good" : ""}">
+            <button class="move-button" data-axis="row" data-index="${row}" data-dir="1" aria-label="第${row + 1}行向右移动">→</button>
+          </div>
+        </div>
+        `;
+      });
+      boardWrap.innerHTML = `<div class="board-row column-move-row">
+        <div class="edge-spacer"></div>
+        <div class="matrix"><div class="column-controls-inner">${topColumnButtons}</div></div>
+        <div class="edge-spacer"></div>
+      </div>${rowsHtml}<div class="board-row column-move-row">
+        <div class="edge-spacer"></div>
+        <div class="matrix"><div class="column-controls-inner">${bottomColumnButtons}</div></div>
+        <div class="edge-spacer"></div>
+      </div>`;
+      boardWrap.querySelectorAll(".move-button").forEach((button) => button.addEventListener("click", () => {
+        move(button.dataset.axis, Number(button.dataset.index), Number(button.dataset.dir));
+      }));
+    }
+
+    function renderAll() {
+      renderBoard();
+      $("#levelTitle").textContent = `${state.size}×${state.size}`;
+      $("#moves").textContent = String(state.moves);
+    }
+
+    function move(axis, index, amount) {
+      if (state.completed || !state.started || state.locked) return;
+      state.focused = { axis, index };
+      if (axis === "row") rotateRow(state.grid, index, amount);
+      else rotateColumn(state.grid, index, amount);
+      state.moves += 1;
+      renderAll();
+      if (axis === "row") {
+        const row = boardWrap.querySelector(`.cell-row[data-row="${index}"]`);
+        if (row) {
+          row.classList.add(amount < 0 ? "move-left" : "move-right");
+          window.setTimeout(() => row.classList.remove("move-left", "move-right"), 380);
+        }
+      } else {
+        const cells = boardWrap.querySelectorAll(`.cell[data-c="${index}"]`);
+        cells.forEach((cell) => {
+          cell.classList.add(amount < 0 ? "move-up" : "move-down");
+          window.setTimeout(() => cell.classList.remove("move-up", "move-down"), 380);
+        });
+      }
+    }
+
+    function allValid() { return state.level.definitions.every((definition) => evaluateDefinition(definition).valid); }
+
+    function maybeCelebrate() {
+      if (allValid()) finishGame();
+    }
+
+    function finishGame() {
+      if (state.completed) return;
+      state.completed = true;
+      stopTimer();
+      const bestKey = `suan-zhen-best-${state.size}`;
+      const currentSeconds = getElapsedSeconds();
+      const best = Number(localStorage.getItem(bestKey) || 0);
+      const isBest = !best || currentSeconds < best;
+      if (isBest) localStorage.setItem(bestKey, String(currentSeconds));
+      $("#winMessage").textContent = `用时 ${formatTime(currentSeconds)}，移动 ${state.moves} 次${isBest ? "，刷新本档最佳" : ""}。`;
+      winOverlay.classList.remove("hidden");
+    }
+
+    function applyPenalty() {
+      if (state.locked || state.completed) return;
+      state.locked = true;
+      let remaining = 10;
+      document.body.classList.add("penalty-mode");
+      penaltyCountdown.textContent = String(remaining);
+      penaltyOverlay.classList.remove("hidden");
+      state.penaltyTimerId = window.setInterval(() => {
+        remaining -= 1;
+        penaltyCountdown.textContent = String(Math.max(remaining, 0));
+        if (remaining <= 0) {
+          window.clearInterval(state.penaltyTimerId);
+          state.penaltyTimerId = null;
+          state.locked = false;
+          document.body.classList.remove("penalty-mode");
+          penaltyOverlay.classList.add("hidden");
+          showToast("罚时结束，可以继续移动");
+        }
+      }, 1000);
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add("show");
+      window.clearTimeout(showToast.timer);
+      showToast.timer = window.setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    function hint() {
+      if (state.completed || !state.started || state.locked) return;
+      const defs = state.level.definitions;
+      for (const definition of defs) {
+        const axis = definition.axis;
+        const index = definition.index;
+        for (let amount = -1; amount <= 1; amount += 2) {
+          const trial = cloneGrid(state.grid);
+          axis === "row" ? rotateRow(trial, index, amount) : rotateColumn(trial, index, amount);
+          const previous = state.grid;
+          state.grid = trial;
+          const fixed = evaluateDefinition(definition).valid;
+          state.grid = previous;
+          if (fixed) {
+            const direction = axis === "row" ? (amount < 0 ? "向左" : "向右") : (amount < 0 ? "向上" : "向下");
+            showToast(`提示：第${index + 1}${axis === "row" ? "行" : "列"}${direction}移动一格，可先锁定一条关系`);
+            return;
+          }
+        }
+      }
+      showToast("提示：先观察等号两侧的多位数，再从交叉位置开始移动");
+    }
+
+    function scrambleCurrent() {
+      state.level = buildPuzzle(state.size, state.question, state.tier);
+      state.grid = cloneGrid(state.level.grid);
+      state.moves = 0;
+      state.completed = false;
+      state.locked = false;
+      winOverlay.classList.add("hidden");
+      if (state.penaltyTimerId) window.clearInterval(state.penaltyTimerId);
+      state.penaltyTimerId = null;
+      document.body.classList.remove("penalty-mode");
+      penaltyOverlay.classList.add("hidden");
+      stopTimer();
+      renderAll();
+    }
+
+    function formatTime(totalSeconds) {
+      const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
+      const seconds = (totalSeconds % 60).toString().padStart(2, "0");
+      return `${minutes}:${seconds}`;
+    }
+
+    function getElapsedSeconds() {
+      if (!state.startedAt) return state.elapsedBeforeStart;
+      return state.elapsedBeforeStart + Math.floor((Date.now() - state.startedAt) / 1000);
+    }
+
+    function startTimer() {
+      if (state.timerId || state.completed || !state.started) return;
+      state.startedAt = Date.now();
+      state.timerId = window.setInterval(() => { $("#timer").textContent = formatTime(getElapsedSeconds()); }, 500);
+    }
+
+    function stopTimer() {
+      if (state.timerId) window.clearInterval(state.timerId);
+      state.timerId = null;
+      state.elapsedBeforeStart = getElapsedSeconds();
+      state.startedAt = 0;
+      $("#timer").textContent = formatTime(state.elapsedBeforeStart);
+    }
+
+    function restartTimer() {
+      if (state.timerId) window.clearInterval(state.timerId);
+      state.timerId = null;
+      state.started = true;
+      state.startedAt = Date.now();
+      state.elapsedBeforeStart = 0;
+      $("#timer").textContent = "00:00";
+      state.timerId = window.setInterval(() => { $("#timer").textContent = formatTime(getElapsedSeconds()); }, 500);
+    }
+
+    $("#submitButton").addEventListener("click", () => {
+      if (!state.started || state.locked || state.completed) return;
+      if (allValid()) finishGame();
+      else applyPenalty();
+    });
+    $("#hintButton").addEventListener("click", hint);
+    $("#shuffleButton").addEventListener("click", () => { scrambleCurrent(); restartTimer(); showToast("新盘面已生成"); });
+    $("#nextButton").addEventListener("click", () => {
+      
+      syncSelectionButtons();
+      updateShareUrl();
+      scrambleCurrent();
+      restartTimer();
+    });
+    $("#startButton").addEventListener("click", () => {
+      document.body.classList.remove("start-mode");
+      startOverlay.classList.add("hidden");
+      restartTimer();
+      showToast("开始计时");
+    });
+    document.querySelectorAll(".level-button").forEach((button) => button.addEventListener("click", () => {
+      state.size = Number(button.dataset.size);
+      state.tier = 1;
+      state.question = 1;
+      syncSelectionButtons();
+      updateShareUrl();
+      scrambleCurrent();
+      restartTimer();
+    }));
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !winOverlay.classList.contains("hidden")) winOverlay.classList.add("hidden");
+      if (event.key === "ArrowLeft") move("row", state.focused.index, -1);
+      if (event.key === "ArrowRight") move("row", state.focused.index, 1);
+      if (event.key === "ArrowUp") move("col", state.focused.index, -1);
+      if (event.key === "ArrowDown") move("col", state.focused.index, 1);
+    });
+
+    readInitialSelection();
+    renderTierButtons();
+    renderQuestionButtons();
+    document.body.classList.add("start-mode");
+    scrambleCurrent();
+  </script>
+</body>
+</html>
