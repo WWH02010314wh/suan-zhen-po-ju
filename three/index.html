@@ -326,7 +326,13 @@
       .toolbar { justify-content: start; }
       .help-strip { grid-template-columns: 1fr; gap: 8px; }
     }
-  </style>
+  .board-row { grid-template-columns: minmax(0, 1fr); }
+    .cell-row, .vertical-strip { grid-template-columns: repeat(var(--board-size), minmax(0, 1fr)); }
+    .cell { touch-action: none; user-select: none; cursor: grab; }
+    .cell-row.move-left .cell-wrap, .cell-row.move-right .cell-wrap { animation: none; }
+    .cell-row.move-left .cell { animation: move-left .34s ease both; }
+    .cell-row.move-right .cell { animation: move-right .34s ease both; }
+    </style>
 </head>
 <body>
   <main class="game">
@@ -382,8 +388,7 @@
         <div class="help-strip">
           <h2>操作</h2>
           <div>
-            <p>点击每行左右箭头，或每列上下箭头。没有符号隔开的数字会连读成两位数或三位数，完成后提交盘面。</p>
-            <p>键盘可用 <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> 移动焦点，按钮确认每次循环。</p>
+            <p>从数字格开始拖动，横拖移动整行，竖拖移动整列。松手后循环移动一格。相邻数字间没有符号时连读。</p>
           </div>
         </div>
       </section>
@@ -712,63 +717,35 @@
     function renderBoard() {
       const size = state.size;
       boardWrap.dataset.size = String(size);
+      boardWrap.style.setProperty("--board-size", size);
       const maps = definitionMap();
-      const columnValidity = new Map();
-      maps.cols.forEach((definition, column) => { columnValidity.set(column, evaluateDefinition(definition).valid); });
-      const rowValidity = new Map();
-      maps.rows.forEach((definition, row) => { rowValidity.set(row, evaluateDefinition(definition).valid); });
-      const topColumnButtons = range(size).map((column) => `
-        <div class="column-control ${columnValidity.get(column) ? "line-good" : ""}">
-          <button class="move-button" data-axis="col" data-index="${column}" data-dir="-1" aria-label="第${column + 1}列向上移动">↑</button>
-        </div>`).join("");
-      const bottomColumnButtons = range(size).map((column) => `
-        <div class="column-control ${columnValidity.get(column) ? "line-good" : ""}">
-          <button class="move-button" data-axis="col" data-index="${column}" data-dir="1" aria-label="第${column + 1}列向下移动">↓</button>
-        </div>`).join("");
       let rowsHtml = "";
       range(size).forEach((row) => {
         const definition = maps.rows.get(row);
-        const rowGood = rowValidity.get(row) === true;
+
         const cells = range(size).map((column) => {
           const symbol = definition?.symbols[column] || "";
-          const columnGood = columnValidity.get(column) === true;
+
           return `<div class="cell-wrap">
-            <button class="cell ${rowGood || columnGood ? "line-good" : ""}" data-r="${row}" data-c="${column}" aria-label="第${row + 1}行第${column + 1}列，数字${state.grid[row][column]}">${state.grid[row][column]}</button>
-            ${column < size - 1 && symbol ? `<span class="h-symbol ${rowGood ? "line-good" : ""}">${symbol}</span>` : ""}
+            <button class="cell" data-r="${row}" data-c="${column}" aria-label="第${row + 1}行第${column + 1}列，数字${state.grid[row][column]}">${state.grid[row][column]}</button>
+            ${column < size - 1 && symbol ? `<span class="h-symbol">${symbol}</span>` : ""}
           </div>`;
         }).join("");
         rowsHtml += `<div class="board-row">
-          <div class="row-control ${rowGood ? "line-good" : ""}">
-            <button class="move-button" data-axis="row" data-index="${row}" data-dir="-1" aria-label="第${row + 1}行向左移动">←</button>
-          </div>
           <div class="matrix">
-            <div class="cell-row ${rowGood ? "line-good" : ""}" data-row="${row}">${cells}</div>
+            <div class="cell-row" data-row="${row}">${cells}</div>
             ${row < size - 1 ? `<div class="vertical-strip">${range(size).map((column) => {
               const colDefinition = maps.cols.get(column);
               const symbol = colDefinition?.symbols[row] || "";
-              const columnGood = columnValidity.get(column) === true;
+
               const inequalityClass = symbol === "<" || symbol === ">" ? " inequality" : "";
-              return `<span class="v-symbol${inequalityClass} ${columnGood ? "line-good" : ""}" style="grid-column:${column + 1}">${symbol}</span>`;
+              return `<span class="v-symbol${inequalityClass}" style="grid-column:${column + 1}">${symbol}</span>`;
             }).join("")}</div>` : ""}
-          </div>
-          <div class="row-control ${rowGood ? "line-good" : ""}">
-            <button class="move-button" data-axis="row" data-index="${row}" data-dir="1" aria-label="第${row + 1}行向右移动">→</button>
           </div>
         </div>
         `;
       });
-      boardWrap.innerHTML = `<div class="board-row column-move-row">
-        <div class="edge-spacer"></div>
-        <div class="matrix"><div class="column-controls-inner">${topColumnButtons}</div></div>
-        <div class="edge-spacer"></div>
-      </div>${rowsHtml}<div class="board-row column-move-row">
-        <div class="edge-spacer"></div>
-        <div class="matrix"><div class="column-controls-inner">${bottomColumnButtons}</div></div>
-        <div class="edge-spacer"></div>
-      </div>`;
-      boardWrap.querySelectorAll(".move-button").forEach((button) => button.addEventListener("click", () => {
-        move(button.dataset.axis, Number(button.dataset.index), Number(button.dataset.dir));
-      }));
+      boardWrap.innerHTML = rowsHtml;
     }
 
     function renderAll() {
@@ -949,13 +926,30 @@
       restartTimer();
     }));
 
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !winOverlay.classList.contains("hidden")) winOverlay.classList.add("hidden");
-      if (event.key === "ArrowLeft") move("row", state.focused.index, -1);
-      if (event.key === "ArrowRight") move("row", state.focused.index, 1);
-      if (event.key === "ArrowUp") move("col", state.focused.index, -1);
-      if (event.key === "ArrowDown") move("col", state.focused.index, 1);
+    let drag;
+    boardWrap.addEventListener("pointerdown", (event) => {
+      const cell = event.target.closest(".cell");
+      if (!cell || drag || event.button !== 0 || !state.started || state.locked || state.completed) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, row: Number(cell.dataset.r), col: Number(cell.dataset.c), level: state.level };
+      boardWrap.setPointerCapture(event.pointerId);
     });
+    boardWrap.addEventListener("pointerup", (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const gesture = drag;
+      drag = null;
+      if (gesture.level !== state.level) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      const horizontal = Math.abs(dx) >= Math.abs(dy);
+      const distance = horizontal ? dx : dy;
+      if (Math.abs(distance) < 18) return;
+      move(horizontal ? "row" : "col", horizontal ? gesture.row : gesture.col, Math.sign(distance));
+    });
+    for (const name of ["pointercancel", "lostpointercapture"]) {
+      boardWrap.addEventListener(name, (event) => {
+        if (drag?.id === event.pointerId) drag = null;
+      });
+    }
 
     readInitialSelection();
     renderTierButtons();
