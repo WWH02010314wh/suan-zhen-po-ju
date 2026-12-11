@@ -734,6 +734,8 @@
       boardWrap.dataset.size = String(size);
       boardWrap.style.setProperty("--board-size", size);
       const maps = definitionMap();
+      const validRows = new Set([...maps.rows].filter(([, rule]) => evaluateDefinition(rule).valid).map(([index]) => index));
+      const validCols = new Set([...maps.cols].filter(([, rule]) => evaluateDefinition(rule).valid).map(([index]) => index));
       let rowsHtml = "";
       range(size).forEach((row) => {
         const definition = maps.rows.get(row);
@@ -742,8 +744,8 @@
           const symbol = definition?.symbols[column] || "";
 
           return `<div class="cell-wrap">
-            <button class="cell" data-r="${row}" data-c="${column}" aria-label="第${row + 1}行第${column + 1}列，数字${state.grid[row][column]}">${state.grid[row][column]}</button>
-            ${column < size - 1 && symbol ? `<span class="h-symbol">${symbol}</span>` : ""}
+            <button class="cell${validRows.has(row) || validCols.has(column) ? " line-good" : ""}" data-r="${row}" data-c="${column}" aria-label="第${row + 1}行第${column + 1}列，数字${state.grid[row][column]}">${state.grid[row][column]}</button>
+            ${column < size - 1 && symbol ? `<span class="h-symbol${validRows.has(row) ? " line-good" : ""}">${symbol}</span>` : ""}
           </div>`;
         }).join("");
         rowsHtml += `<div class="board-row">
@@ -754,7 +756,7 @@
               const symbol = colDefinition?.symbols[row] || "";
 
               const inequalityClass = symbol === "<" || symbol === ">" ? " inequality" : "";
-              return `<span class="v-symbol${inequalityClass}" style="grid-column:${column + 1}">${symbol}</span>`;
+              return `<span class="v-symbol${inequalityClass}${validCols.has(column) ? " line-good" : ""}" style="grid-column:${column + 1}">${symbol}</span>`;
             }).join("")}</div>` : ""}
           </div>
         </div>
